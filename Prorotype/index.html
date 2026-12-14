@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartLib — Tito Peter's Free Public Library Kiosk</title>
+  <!-- Load Tailwind CSS for responsive layout and touch-friendly spacing -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load html5-qrcode for live camera QR scanning -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Load Fraunces (serif brand heading) & Inter (clean UI legibility) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            burgundy: {
+              DEFAULT: '#1E2226',
+              dark: '#521419',
+              light: '#85262E',
+            },
+            ochre: {
+              DEFAULT: '#F5EFE4',
+              lit: '#EDE4D3',
+              hover: '#E6DCC8',
+              soft: '#FAF7F0',
+            },
+            parchment: {
+              DEFAULT: '#F1F3F5',
+              light: '#FCF9F2',
+              card: '#FFFDF9',
+              border: '#D0D6DD',
+            },
+            shelf: {
+              fill: '#DCE2E8',
+              stroke: '#94A3B8',
+            },
+            espresso: {
+              DEFAULT: '#1A1D20',
+              muted: '#5D4C45',
+            },
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Fraunces', 'Georgia', 'serif'],
+          },
+          boxShadow: {
+            kiosk: '0 10px 28px -6px rgba(36, 25, 22, 0.08), 0 4px 10px -2px rgba(36, 25, 22, 0.04)',
+            pill: '0 6px 16px -2px rgba(110, 30, 36, 0.18)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F1F3F5;
+      color: #241916;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-brand {
+      font-family: 'Fraunces', Georgia, serif;
+    }
+
+    @keyframes shelfGlow {
+      0%, 100% { filter: drop-shadow(0 0 0px rgba(217, 164, 65, 0)); }
+      50% { filter: drop-shadow(0 0 8px rgba(217, 164, 65, 0.75)); }
+    }
+
+    .shelf-lit-glow {
+      animation: shelfGlow 2s ease-in-out infinite;
+    }
+
+    @keyframes scanSweep {
+      0% { transform: translateY(0%); opacity: 0.45; }
+      50% { opacity: 1; }
+      100% { transform: translateY(115px); opacity: 0.45; }
+    }
+
+    .scan-line {
+      animation: scanSweep 2.1s ease-in-out infinite alternate;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-parchment text-espresso selection:bg-ochre/30">
+
+  <!-- ===================================================================== -->
+  <!-- 1. TOP HEADER BAR                                                     -->
+  <!-- ===================================================================== -->
+  <header class="bg-burgundy text-white border-b-4 border-ochre shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+
+      <!-- Brand Emblem & Title -->
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-ochre text-burgundy flex items-center justify-center shadow-inner shrink-0">
+          <svg class="w-7 h-7 sm:w-8 sm:h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            <line x1="8" y1="7" x2="16" y2="7"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-brand text-2xl sm:text-3xl font-bold tracking-tight text-white leading-none">
+            SmartLib
+          </h1>
+          <p class="text-xs sm:text-sm text-parchment/90 mt-1">
+            Tito Peter’s Free Public Library
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Header Controls: Kiosk Ready Indicator & Admin / Rules Button -->
+      <div class="flex items-center gap-3">
+        <div class="hidden md:flex flex-col items-end mr-1">
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-ochre">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Kiosk Active
+          </span>
+          <span id="header-clock" class="text-[11px] text-parchment/85 tabular-nums"></span>
+        </div>
+
+        <button
+          type="button"
+          onclick="openRulesModal()"
+          class="min-h-[46px] px-4 py-2 rounded-xl bg-[#2B3036] hover:bg-[#383E46] border border-[#D0D6DD]/40 text-white font-semibold text-xs sm:text-sm flex items-center gap-2 transition-colors cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-[#F5EFE4] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+          <span>Admin / Rules</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Inline Status Banner -->
+  <div id="toast-wrapper" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 hidden" role="status" aria-live="polite">
+    <div id="toast-box" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-sm">
+      <span id="toast-text"></span>
+      <button type="button" onclick="hideToast()" class="text-xs font-bold px-2.5 py-1 rounded-lg hover:bg-black/5 cursor-pointer">Close</button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN KIOSK STAGE                                                      -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+
+    <!-- =================================================================== -->
+    <!-- 2. BOOK SEARCH & LIVE CATALOG BAR                                   -->
+    <!-- =================================================================== -->
+    <section aria-label="Book Search and Live Catalog" class="bg-parchment-card border border-parchment-border rounded-2xl p-4 sm:p-5 shadow-kiosk">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-3">
+        <!-- Search Input -->
+        <div class="relative flex-1">
+          <input
+            id="book-search-input"
+            type="text"
+            oninput="handleSearchInput()"
+            placeholder="Search a book title, author, topic, or QR code (e.g., 'El Filibusterismo', 'Calculus', 'BK-101')..."
+            class="w-full min-h-[52px] pl-11 pr-24 rounded-xl bg-parchment-light border border-parchment-border focus:border-burgundy focus:ring-2 focus:ring-burgundy/15 outline-none text-sm sm:text-base text-espresso placeholder:text-espresso-muted/70"
+          />
+          <svg class="w-5 h-5 text-espresso-muted absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <button
+            type="button"
+            id="clear-search-btn"
+            onclick="clearBookSearch()"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-parchment border border-parchment-border text-xs font-semibold text-espresso-muted hover:text-espresso cursor-pointer"
+          >
+            Clear
+          </button>
+        </div>
+
+        <!-- Status Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button type="button" data-status-filter="ALL" onclick="setStatusFilter('ALL')" class="status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer">All Books</button>
+          <button type="button" data-status-filter="Available" onclick="setStatusFilter('Available')" class="status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer">Available</button>
+          <button type="button" data-status-filter="Borrowed" onclick="setStatusFilter('Borrowed')" class="status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer">Borrowed</button>
+          <button type="button" data-status-filter="Overdue" onclick="setStatusFilter('Overdue')" class="status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer">Overdue</button>
+        </div>
+      </div>
+
+      <!-- Compact Horizontal Catalog Strip -->
+      <div class="mt-3.5 pt-3.5 border-t border-parchment-border/80">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-espresso-muted">
+            Tap a title below to light up its shelf on the floor plan:
+          </span>
+          <span id="catalog-count-label" class="text-xs font-semibold text-burgundy"></span>
+        </div>
+        <div id="catalog-strip" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 3. MAIN SPLIT WORKSPACE: INTERACTIVE LIBRARY MAP & LEGEND/DIRECTORY -->
+    <!-- =================================================================== -->
+    <section aria-label="Interactive Library Map" class="bg-parchment-card border border-parchment-border rounded-2xl p-4 sm:p-6 shadow-kiosk">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT / CENTER PANEL (7 Cols): Library Map Floor Plan -->
+        <div class="lg:col-span-7 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-brand text-2xl sm:text-[28px] font-bold text-espresso leading-tight">
+              Library Map
+            </h2>
+            <div class="flex items-center gap-2">
+              <span id="active-zone-pill" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-ochre/25 border border-ochre text-burgundy text-xs font-bold">
+                <span class="w-2 h-2 rounded-full bg-burgundy"></span>
+                <span id="active-zone-pill-text"></span>
+              </span>
+              <button
+                type="button"
+                id="reset-highlight-btn"
+                onclick="clearZoneHighlight()"
+                class="hidden px-2.5 py-1 rounded-lg bg-parchment border border-parchment-border text-xs font-semibold text-espresso-muted hover:text-espresso cursor-pointer"
+              >
+                Reset Highlight
+              </button>
+            </div>
+          </div>
+
+          <!-- Clean Modernized SVG Floor Plan -->
+          <div class="w-full rounded-2xl bg-parchment-light border border-parchment-border p-2.5 sm:p-4">
+            <svg
+              id="library-floorplan-svg"
+              viewBox="0 0 540 620"
+              class="w-full h-auto max-h-[600px] mx-auto select-none"
+              role="img"
+              aria-label="Tito Peter's Free Public Library Floor Plan showing Top Shelf, Left Shelf, Aisle Shelf, Right Shelf, Kiosk, Entrance, Door, Admin Stations, and Reading Tables"
+            >
+              <!-- Outer Room Walls -->
+              <rect x="24" y="20" width="492" height="580" rx="8" fill="#F8F3E8" stroke="#64748B" stroke-width="4" />
+
+              <!-- Top Wall Window / Light Opening -->
+              <line x1="92" y1="20" x2="146" y2="20" stroke="#F8F3E8" stroke-width="6" />
+              <line x1="92" y1="20" x2="146" y2="20" stroke="#CBD5E1" stroke-width="2" />
+
+              <!-- Middle-Left Wall Entrance Opening -->
+              <line x1="24" y1="336" x2="24" y2="394" stroke="#F8F3E8" stroke-width="7" />
+              <path d="M 24 336 Q 52 336 52 365" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3,3" />
+              <text x="36" y="370" font-size="11" font-weight="700" fill="#5D4C45">Entrance</text>
+
+              <!-- Bottom Wall Door Opening -->
+              <line x1="285" y1="600" x2="365" y2="600" stroke="#F8F3E8" stroke-width="7" />
+              <path d="M 285 600 Q 285 568 320 568" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3,3" />
+              <text x="325" y="588" text-anchor="middle" font-size="11" font-weight="700" fill="#5D4C45">Door</text>
+
+              <!-- ZONE 1: TOP SHELF (North Wall) -->
+              <g
+                id="zone-group-TOP"
+                onclick="selectShelfZone('TOP')"
+                class="cursor-pointer transition-all"
+                role="button"
+                tabindex="0"
+                aria-label="Top Shelf: Biography, History, Society and Culture"
+              >
+                <rect class="shelf-unit" data-zone="TOP" x="34" y="30" width="110" height="36" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="TOP" x="152" y="30" width="118" height="36" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="TOP" x="152" y="72" width="118" height="36" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="TOP" x="278" y="30" width="118" height="36" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="TOP" x="278" y="72" width="118" height="36" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+
+                <rect class="zone-pill-bg" data-zone="TOP" x="214" y="56" width="120" height="22" rx="11" fill="#241916" opacity="0.88" />
+                <text class="zone-pill-text" data-zone="TOP" x="274" y="71" text-anchor="middle" font-size="10.5" font-weight="700" fill="#FFFFFF" letter-spacing="0.6">TOP SHELF</text>
+              </g>
+
+              <!-- ZONE 2: LEFT SHELF -->
+              <g
+                id="zone-group-LEFT"
+                onclick="selectShelfZone('LEFT')"
+                class="cursor-pointer transition-all"
+                role="button"
+                tabindex="0"
+                aria-label="Left Shelf: Mathematics, Science, Economics, Reference"
+              >
+                <rect class="shelf-unit" data-zone="LEFT" x="34" y="182" width="76" height="68" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="LEFT" x="34" y="256" width="76" height="68" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+
+                <rect class="shelf-unit" data-zone="LEFT" x="34" y="456" width="44" height="62" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="LEFT" x="34" y="524" width="44" height="62" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+
+                <rect class="zone-pill-bg" data-zone="LEFT" x="29" y="242" width="86" height="22" rx="11" fill="#241916" opacity="0.88" />
+                <text class="zone-pill-text" data-zone="LEFT" x="72" y="257" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF" letter-spacing="0.5">LEFT SHELF</text>
+              </g>
+
+              <!-- ZONE 3: AISLE SHELF -->
+              <g
+                id="zone-group-AISLE"
+                onclick="selectShelfZone('AISLE')"
+                class="cursor-pointer transition-all"
+                role="button"
+                tabindex="0"
+                aria-label="Aisle Shelf: Juvenile 1, Comics, English, Fiction Classics"
+              >
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="136" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="200" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="264" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="328" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="392" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="AISLE" x="336" y="456" width="48" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+
+                <rect class="zone-pill-bg" data-zone="AISLE" x="313" y="314" width="94" height="22" rx="11" fill="#241916" opacity="0.88" />
+                <text class="zone-pill-text" data-zone="AISLE" x="360" y="329" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF" letter-spacing="0.5">AISLE SHELF</text>
+              </g>
+
+              <!-- ZONE 4: RIGHT SHELF -->
+              <g
+                id="zone-group-RIGHT"
+                onclick="selectShelfZone('RIGHT')"
+                class="cursor-pointer transition-all"
+                role="button"
+                tabindex="0"
+                aria-label="Right Shelf: Juvenile, Young Adult, Adult Fiction"
+              >
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="30" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="94" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="158" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="222" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="286" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="350" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="414" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="478" width="94" height="58" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+                <rect class="shelf-unit" data-zone="RIGHT" x="412" y="542" width="94" height="48" rx="5" fill="#DCE2E8" stroke="#94A3B8" stroke-width="1.6" />
+
+                <rect class="zone-pill-bg" data-zone="RIGHT" x="412" y="294" width="94" height="22" rx="11" fill="#241916" opacity="0.88" />
+                <text class="zone-pill-text" data-zone="RIGHT" x="459" y="309" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF" letter-spacing="0.5">RIGHT SHELF</text>
+              </g>
+
+              <!-- ADMIN / LIBRARIAN STATIONS -->
+              <rect x="34" y="76" width="34" height="88" rx="5" fill="#181210" stroke="#9A6B2F" stroke-width="1.5" />
+              <circle cx="82" cy="120" r="10" fill="#5A4640" />
+              <text x="51" y="120" text-anchor="middle" font-size="8.5" font-weight="700" fill="#FAF5EB" transform="rotate(-90 51 120)">ADMIN</text>
+
+              <rect x="136" y="486" width="44" height="102" rx="5" fill="#181210" stroke="#9A6B2F" stroke-width="1.5" />
+              <circle cx="116" cy="537" r="11" fill="#5A4640" />
+              <text x="158" y="537" text-anchor="middle" font-size="9" font-weight="700" fill="#FAF5EB" transform="rotate(-90 158 537)">LIBRARIAN</text>
+
+              <!-- KIOSK BADGE -->
+              <g>
+                <rect x="34" y="396" width="54" height="52" rx="12" fill="#FFFDF9" stroke="#C8B69B" stroke-width="2" />
+                <text x="61" y="418" text-anchor="middle" font-size="10.5" font-weight="800" fill="#2C1810" letter-spacing="0.5">KIOSK</text>
+                <text x="61" y="432" text-anchor="middle" font-size="7.5" font-weight="600" fill="#6E5849">You are here</text>
+              </g>
+
+              <!-- 3 CENTRAL WOODEN READING TABLES & CHAIRS -->
+              <circle cx="192" cy="146" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="146" r="10.5" fill="#5A4640" />
+              <rect x="164" y="164" width="128" height="62" rx="6" fill="#C9965B" stroke="#9E6E38" stroke-width="1.5" />
+              <circle cx="192" cy="244" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="244" r="10.5" fill="#5A4640" />
+
+              <circle cx="192" cy="272" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="272" r="10.5" fill="#5A4640" />
+              <rect x="164" y="290" width="128" height="62" rx="6" fill="#C9965B" stroke="#9E6E38" stroke-width="1.5" />
+              <circle cx="192" cy="370" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="370" r="10.5" fill="#5A4640" />
+
+              <circle cx="192" cy="398" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="398" r="10.5" fill="#5A4640" />
+              <rect x="164" y="416" width="128" height="62" rx="6" fill="#C9965B" stroke="#9E6E38" stroke-width="1.5" />
+              <circle cx="192" cy="496" r="10.5" fill="#5A4640" />
+              <circle cx="264" cy="496" r="10.5" fill="#5A4640" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- RIGHT PANEL (5 Cols): Legend & Interactive "WHERE TO LOOK" Directory -->
+        <div class="lg:col-span-5 flex flex-col justify-between space-y-5 lg:pt-2">
+
+          <!-- HOW TO READ THE MAP -->
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-espresso-muted mb-3">
+              HOW TO READ THE MAP
+            </h3>
+            <ul class="space-y-2.5 text-sm text-espresso">
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded bg-shelf-fill border border-shelf-stroke shrink-0"></span>
+                <span>Bookshelves (Default)</span>
+              </li>
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded bg-ochre-lit border-2 border-burgundy shrink-0"></span>
+                <span class="font-semibold text-burgundy">Highlighted Shelf (Search Match)</span>
+              </li>
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded bg-[#C9965B] border border-[#9E6E38] shrink-0"></span>
+                <span>Reading tables</span>
+              </li>
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded-full bg-[#5A4640] shrink-0"></span>
+                <span>Chairs</span>
+              </li>
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded bg-[#FFFDF9] border-2 border-[#C8B69B] shrink-0"></span>
+                <span>Kiosk (You are here)</span>
+              </li>
+              <li class="flex items-center gap-3">
+                <span class="w-7 h-4 rounded-full bg-[#181210] shrink-0"></span>
+                <span>Admin/Librarian station</span>
+              </li>
+            </ul>
+          </div>
+
+          <hr class="border-t border-parchment-border" />
+
+          <!-- WHERE TO LOOK -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-espresso-muted">
+                WHERE TO LOOK
+              </h3>
+              <span class="text-[11px] text-espresso-muted">Tap a shelf zone to highlight</span>
+            </div>
+
+            <div id="where-to-look-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- Callout Box -->
+          <div class="rounded-2xl bg-[#F3E5C8] border border-ochre/50 p-4 text-sm font-medium text-burgundy leading-relaxed">
+            Search a title and its shelf lights up on the plan.
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 4. BOTTOM ACTION BAR: TWO LARGE QR PILL BUTTONS                     -->
+    <!-- =================================================================== -->
+    <section aria-label="Primary Kiosk Transactions" class="pt-1 pb-4">
+      <div class="max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+        <button
+          type="button"
+          onclick="openBorrowModal()"
+          class="min-h-[68px] px-7 py-4 rounded-2xl bg-ochre hover:bg-ochre-hover active:scale-[0.99] text-espresso font-brand font-bold text-lg sm:text-xl flex items-center justify-center gap-3.5 shadow-pill border border-ochre-hover transition-all cursor-pointer"
+        >
+          <svg class="w-7 h-7 text-burgundy shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <path d="M14 14h3v3h-3zM20 14h1v4h-4v-1M14 20h7"/>
+          </svg>
+          <span>Borrow a Book</span>
+        </button>
+
+        <button
+          type="button"
+          onclick="openReturnModal()"
+          class="min-h-[68px] px-7 py-4 rounded-2xl bg-ochre hover:bg-ochre-hover active:scale-[0.99] text-espresso font-brand font-bold text-lg sm:text-xl flex items-center justify-center gap-3.5 shadow-pill border border-ochre-hover transition-all cursor-pointer"
+        >
+          <svg class="w-7 h-7 text-burgundy shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+            <rect x="3" y="3" width="7" height="7" rx="1"/>
+            <rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/>
+            <polyline points="14 17 17 20 21 15"/>
+          </svg>
+          <span>Return / Check Status</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: BORROW A BOOK (3-STEP LIVE QR SCANNER WORKFLOW)              -->
+  <!-- ===================================================================== -->
+  <div id="borrow-modal" class="fixed inset-0 z-50 hidden bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="borrow-modal-title">
+    <div class="bg-parchment-card border-2 border-ochre rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="bg-burgundy text-white px-6 py-4 flex items-center justify-between rounded-t-[22px]">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-ochre">Self-Service Check-Out</span>
+          <h3 id="borrow-modal-title" class="font-brand text-xl sm:text-2xl font-bold">Borrow a Book</h3>
+        </div>
+        <button type="button" onclick="closeBorrowModal()" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center cursor-pointer" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="px-6 py-3 bg-parchment border-b border-parchment-border flex items-center justify-between gap-2 text-xs font-bold">
+        <span id="bstep-ind-1" class="px-3 py-1.5 rounded-lg">1. Personal QR</span>
+        <span class="text-espresso-muted">→</span>
+        <span id="bstep-ind-2" class="px-3 py-1.5 rounded-lg">2. Return Date</span>
+        <span class="text-espresso-muted">→</span>
+        <span id="bstep-ind-3" class="px-3 py-1.5 rounded-lg">3. Book QR Scan</span>
+      </div>
+
+      <div class="p-6 space-y-5">
+        <!-- STEP 1: PERSONAL QR SCANNER -->
+        <div id="bstep-panel-1" class="space-y-4">
+          <p class="text-sm text-espresso-muted">
+            Point your library-issued <strong>Personal QR Code</strong> at the camera or enter your Member ID below:
+          </p>
+
+          <!-- Live Camera QR Scanner Box -->
+          <div class="rounded-2xl bg-espresso text-parchment p-4 border-2 border-ochre space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="member-cam-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                <span id="member-cam-status" class="text-xs font-bold uppercase tracking-wider text-ochre">Camera Scanner Standby</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  id="btn-start-member-cam"
+                  onclick="startQrScanner('member-qr-reader', 'member')"
+                  class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  Activate Camera
+                </button>
+                <button
+                  type="button"
+                  id="btn-stop-member-cam"
+                  onclick="stopActiveQrScanner()"
+                  class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  Stop Camera
+                </button>
+              </div>
+            </div>
+
+            <div id="member-qr-reader" class="w-full overflow-hidden rounded-xl bg-black/60 min-h-[180px] flex items-center justify-center text-xs text-parchment/70"></div>
+
+            <div class="flex flex-col sm:flex-row gap-2 pt-1">
+              <input
+                id="modal-member-qr"
+                type="text"
+                placeholder="Or enter Member QR manually (e.g., MEM-1042)"
+                class="flex-1 min-h-[48px] px-4 rounded-xl bg-white text-espresso font-mono font-bold outline-none"
+              />
+              <button
+                type="button"
+                onclick="verifyMemberStep1()"
+                class="min-h-[48px] px-5 rounded-xl bg-ochre hover:bg-ochre-hover text-espresso font-bold text-sm cursor-pointer"
+              >
+                Verify Member
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-espresso-muted">Quick Demo Member QR Codes:</div>
+            <div id="demo-member-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <div id="bstep1-msg" class="hidden p-3.5 rounded-xl border text-sm"></div>
+        </div>
+
+        <!-- STEP 2: RETURN DATE -->
+        <div id="bstep-panel-2" class="hidden space-y-4">
+          <div class="p-3 rounded-xl bg-parchment border border-parchment-border flex items-center justify-between text-xs sm:text-sm">
+            <span>Member: <strong id="bstep2-member-name"></strong></span>
+            <button type="button" onclick="goBorrowStep(1)" class="text-burgundy font-bold underline cursor-pointer">Change</button>
+          </div>
+
+          <div>
+            <label for="modal-borrow-date" class="block text-sm font-semibold mb-1">Estimated Date of Return <span class="text-burgundy">*</span></label>
+            <input
+              id="modal-borrow-date"
+              type="date"
+              class="w-full min-h-[48px] px-4 rounded-xl bg-parchment-light border border-parchment-border focus:border-burgundy outline-none"
+            />
+            <div class="flex gap-2 mt-2">
+              <button type="button" onclick="presetReturnDays(7)" class="px-3 py-1.5 rounded-lg bg-parchment border border-parchment-border text-xs font-semibold hover:bg-ochre-soft cursor-pointer">+7 Days</button>
+              <button type="button" onclick="presetReturnDays(14)" class="px-3 py-1.5 rounded-lg bg-parchment border border-parchment-border text-xs font-semibold hover:bg-ochre-soft cursor-pointer">+14 Days</button>
+            </div>
+          </div>
+
+          <div id="bstep2-err" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold"></div>
+
+          <div class="flex justify-between pt-2">
+            <button type="button" onclick="goBorrowStep(1)" class="min-h-[46px] px-4 rounded-xl border border-parchment-border font-semibold text-sm cursor-pointer">← Back</button>
+            <button type="button" onclick="submitBorrowDetailsStep2()" class="min-h-[46px] px-6 rounded-xl bg-burgundy text-white font-bold text-sm cursor-pointer">Next: Scan Book QR →</button>
+          </div>
+        </div>
+
+        <!-- STEP 3: BOOK QR SCANNER -->
+        <div id="bstep-panel-3" class="hidden space-y-4">
+          <div class="p-3 rounded-xl bg-parchment border border-parchment-border text-xs flex flex-wrap justify-between gap-2">
+            <span>Member: <strong id="bstep3-member"></strong></span>
+            <span>Due: <strong id="bstep3-due" class="text-burgundy"></strong></span>
+          </div>
+
+          <!-- Live Camera Book QR Scanner -->
+          <div class="rounded-2xl bg-espresso text-parchment p-4 border-2 border-ochre space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span id="book-cam-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                <span id="book-cam-status" class="text-xs font-bold uppercase tracking-wider text-ochre">Book QR Camera Scanner</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  id="btn-start-book-cam"
+                  onclick="startQrScanner('book-qr-reader', 'book')"
+                  class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  Activate Camera
+                </button>
+                <button
+                  type="button"
+                  id="btn-stop-book-cam"
+                  onclick="stopActiveQrScanner()"
+                  class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  Stop Camera
+                </button>
+              </div>
+            </div>
+
+            <div id="book-qr-reader" class="w-full overflow-hidden rounded-xl bg-black/60 min-h-[180px] flex items-center justify-center text-xs text-parchment/70"></div>
+
+            <div class="flex gap-2">
+              <input
+                id="modal-book-qr"
+                type="text"
+                placeholder="Or enter Book QR manually (e.g., BK-101)"
+                class="flex-1 min-h-[48px] px-4 rounded-xl bg-white text-espresso font-mono font-bold outline-none"
+              />
+              <button
+                type="button"
+                onclick="finalizeBorrowByInput()"
+                class="min-h-[48px] px-5 rounded-xl bg-ochre hover:bg-ochre-hover text-espresso font-bold text-sm cursor-pointer"
+              >
+                Confirm Borrow
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-espresso-muted mb-2">Or tap an Available book below:</div>
+            <div id="modal-available-books" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto"></div>
+          </div>
+
+          <div id="bstep3-err" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold"></div>
+
+          <button type="button" onclick="goBorrowStep(2)" class="min-h-[44px] px-4 rounded-xl border border-parchment-border font-semibold text-xs cursor-pointer">← Back</button>
+        </div>
+
+        <!-- STEP 4: RECEIPT -->
+        <div id="bstep-panel-receipt" class="hidden space-y-4">
+          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2">
+            <div class="text-xs font-bold uppercase tracking-wider text-emerald-800">Borrowing Recorded</div>
+            <h4 class="font-brand text-xl font-bold">Transaction Confirmed!</h4>
+            <div id="borrow-receipt-body" class="text-xs sm:text-sm space-y-1 pt-2 border-t border-emerald-200"></div>
+          </div>
+          <button type="button" onclick="closeBorrowModal()" class="w-full min-h-[48px] rounded-xl bg-burgundy text-white font-bold text-sm cursor-pointer">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: RETURN / CHECK STATUS (WITH LIVE QR CAMERA SCANNER)          -->
+  <!-- ===================================================================== -->
+  <div id="return-modal" class="fixed inset-0 z-50 hidden bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="return-modal-title">
+    <div class="bg-parchment-card border-2 border-ochre rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="bg-burgundy text-white px-6 py-4 flex items-center justify-between rounded-t-[22px]">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-ochre">Circulation &amp; Status</span>
+          <h3 id="return-modal-title" class="font-brand text-xl sm:text-2xl font-bold">Return a Book / Check Status</h3>
+        </div>
+        <button type="button" onclick="closeReturnModal()" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center justify-center cursor-pointer" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <p class="text-sm text-espresso-muted">
+          Scan a <strong>Book QR Code</strong> (e.g., <code class="font-mono text-burgundy">BK-103</code>, <code class="font-mono text-burgundy">BK-204</code>) to return a book or inspect overdue penalties, or scan a <strong>Member QR Code</strong> (e.g., <code class="font-mono text-burgundy">MEM-2088</code>) to check active loans.
+        </p>
+
+        <!-- Live Camera QR Scanner for Returns & Status -->
+        <div class="rounded-2xl bg-espresso text-parchment p-4 border-2 border-ochre space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="return-cam-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <span id="return-cam-status" class="text-xs font-bold uppercase tracking-wider text-ochre">Return / Status QR Camera</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                id="btn-start-return-cam"
+                onclick="startQrScanner('return-qr-reader', 'return')"
+                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+              >
+                Activate Camera
+              </button>
+              <button
+                type="button"
+                id="btn-stop-return-cam"
+                onclick="stopActiveQrScanner()"
+                class="hidden px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+              >
+                Stop Camera
+              </button>
+            </div>
+          </div>
+
+          <div id="return-qr-reader" class="w-full overflow-hidden rounded-xl bg-black/60 min-h-[180px] flex items-center justify-center text-xs text-parchment/70"></div>
+
+          <div class="flex gap-2">
+            <input
+              id="return-lookup-input"
+              type="text"
+              placeholder="Or enter Book QR (BK-...) or Member QR (MEM-...)"
+              class="flex-1 min-h-[48px] px-4 rounded-xl bg-white text-espresso font-mono font-bold outline-none"
+            />
+            <button
+              type="button"
+              onclick="lookupReturnOrStatus()"
+              class="min-h-[48px] px-5 rounded-xl bg-ochre hover:bg-ochre-hover text-espresso font-bold text-sm cursor-pointer"
+            >
+              Scan / Lookup
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-espresso-muted">Quick Demo QR Codes:</div>
+          <div id="return-demo-chips" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div id="return-lookup-result" class="rounded-2xl bg-parchment border border-parchment-border p-4 text-sm text-espresso-muted">
+          Scan a Book QR or Member QR using the camera or enter a code above to inspect status.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: ADMIN / LIBRARY RULES INFO                                   -->
+  <!-- ===================================================================== -->
+  <div id="rules-modal" class="fixed inset-0 z-50 hidden bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+    <div class="bg-parchment-card border-2 border-ochre rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="bg-burgundy text-white px-6 py-4 flex items-center justify-between">
+        <h3 id="rules-modal-title" class="font-brand text-xl font-bold">Library Rules &amp; Kiosk Guide</h3>
+        <button type="button" onclick="closeRulesModal()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-6 space-y-3 text-sm text-espresso">
+        <p><strong>1. Registration:</strong> New visitors must register at the <em>Admin/Librarian Station</em> (bottom-left or top-left) to receive a Personal QR Code.</p>
+        <p><strong>2. Borrowing Limit:</strong> Up to <strong>3 books</strong> per registered member. Borrowing is blocked while any borrowed book is overdue.</p>
+        <p><strong>3. Overdue &amp; Penalty Policy:</strong> A 1-day grace period applies after the estimated return date, followed by <strong>₱10.00/day</strong> computed by SmartLib (no payments collected at the kiosk).</p>
+        <p><strong>4. Floor Plan Navigation:</strong> Search any title on the main screen to highlight its shelf zone (<em>Top Shelf</em>, <em>Left Shelf</em>, <em>Aisle Shelf</em>, or <em>Right Shelf</em>).</p>
+        <button type="button" onclick="closeRulesModal()" class="w-full min-h-[46px] mt-2 rounded-xl bg-ochre text-espresso font-bold cursor-pointer">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
+  <!-- ===================================================================== -->
+  <script>
+    const REFERENCE_TODAY = '2026-12-01';
+    const SHARED_SYNC_KEY = 'smartlib_integrated_state_v1';
+    const SHARED_SYNC_CHANNEL = 'smartlib_integrated_channel_v1';
+    const sharedBus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(SHARED_SYNC_CHANNEL) : null;
+    const MAX_BOOKS_PER_MEMBER = 3;
+    const GRACE_PERIOD_DAYS = 1;
+    const PENALTY_PER_DAY = 10;
+
+    const SHELF_ZONES = [
+      { id: 'TOP', title: 'Top Shelf', topics: 'Biography, History, Society and Culture' },
+      { id: 'LEFT', title: 'Left Shelf', topics: 'Mathematics, Science, Economics, Reference' },
+      { id: 'AISLE', title: 'Aisle Shelf', topics: 'Juvenile 1, Comics, English, Fiction Classics' },
+      { id: 'RIGHT', title: 'Right Shelf', topics: 'Juvenile, Young Adult, Adult Fiction' },
+    ];
+
+    let books = [
+      { qr: 'BK-101', title: 'Rizal & Philippine History', author: 'A. Ocampo', zone: 'TOP', status: 'Available', borrowerId: null, borrowedAt: null, dueDate: null },
+      { qr: 'BK-102', title: 'Principles of Microeconomics', author: 'N. G. Mankiw', zone: 'LEFT', status: 'Available', borrowerId: null, borrowedAt: null, dueDate: null },
+      { qr: 'BK-103', title: 'El Filibusterismo (Classic Ed.)', author: 'José Rizal', zone: 'AISLE', status: 'Borrowed', borrowerId: 'MEM-1042', borrowedAt: '2026-11-22 09:30 AM', dueDate: '2026-12-06' },
+      { qr: 'BK-104', title: 'The Little Prince (Young Adult)', author: 'A. de Saint-Exupéry', zone: 'RIGHT', status: 'Available', borrowerId: null, borrowedAt: null, dueDate: null },
+      { qr: 'BK-204', title: 'Applied Calculus & Linear Algebra', author: 'J. Stewart', zone: 'LEFT', status: 'Overdue', borrowerId: 'MEM-2088', borrowedAt: '2026-11-01 02:15 PM', dueDate: '2026-11-15' },
+      { qr: 'BK-205', title: 'Batangas Cultural Heritage', author: 'R. Villanueva', zone: 'TOP', status: 'Available', borrowerId: null, borrowedAt: null, dueDate: null },
+      { qr: 'BK-206', title: 'Illustrated Philippine Comics Vol. 1', author: 'M. Santos', zone: 'AISLE', status: 'Available', borrowerId: null, borrowedAt: null, dueDate: null },
+      { qr: 'BK-207', title: 'Modern Adult Fiction Anthology', author: 'C. Alcantara', zone: 'RIGHT', status: 'Borrowed', borrowerId: 'MEM-1089', borrowedAt: '2026-11-25 10:45 AM', dueDate: '2026-12-09' },
+    ];
+
+    let members = [
+      { id: 'MEM-1042', name: 'Elena Mendoza', email: 'elena.mendoza@example.ph', tag: 'Eligible (1 active book)' },
+      { id: 'MEM-1089', name: 'Carlo Santos', email: 'carlo.santos@example.ph', tag: 'Eligible (1 active book)' },
+      { id: 'MEM-2088', name: 'Marco Dela Cruz', email: 'marco.delacruz@example.ph', tag: 'Blocked (Overdue BK-204)' },
+      { id: 'MEM-3015', name: 'Sofia Ramos', email: 'sofia.ramos@example.ph', tag: 'Eligible (0 active books)' },
+    ];
+
+    let activeZoneId = null;
+    let statusFilter = 'ALL';
+    let selectedBookQr = null;
+    let borrowState = { step: 1, member: null, dueDate: '' };
+
+    // =========================================================================
+    // LIVE CAMERA QR SCANNER ENGINE (html5-qrcode)
+    // =========================================================================
+    let activeHtml5Qr = null;
+    let activeScannerContext = null;
+
+    function updateScannerUiState(context, isRunning, statusText) {
+      const prefix = context === 'member' ? 'member' : context === 'book' ? 'book' : 'return';
+      const dot = document.getElementById(`${prefix}-cam-dot`);
+      const label = document.getElementById(`${prefix}-cam-status`);
+      const startBtn = document.getElementById(`btn-start-${prefix}-cam`);
+      const stopBtn = document.getElementById(`btn-stop-${prefix}-cam`);
+
+      if (dot) {
+        dot.className = isRunning
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping'
+          : 'w-2.5 h-2.5 rounded-full bg-amber-400';
+      }
+      if (label && statusText) {
+        label.textContent = statusText;
+      }
+      if (startBtn) startBtn.classList.toggle('hidden', isRunning);
+      if (stopBtn) stopBtn.classList.toggle('hidden', !isRunning);
+    }
+
+    async function stopActiveQrScanner() {
+      const prevContext = activeScannerContext;
+      if (activeHtml5Qr) {
+        try {
+          if (activeHtml5Qr.isScanning) {
+            await activeHtml5Qr.stop();
+          }
+          await activeHtml5Qr.clear();
+        } catch (err) {
+          // Ignore stop/clear race conditions
+        }
+        activeHtml5Qr = null;
+      }
+      activeScannerContext = null;
+      if (prevContext) {
+        updateScannerUiState(prevContext, false, 'Camera Stopped');
+      }
+    }
+
+    async function startQrScanner(elementId, context) {
+      await stopActiveQrScanner();
+
+      const container = document.getElementById(elementId);
+      if (!container) return;
+
+      if (typeof Html5Qrcode === 'undefined') {
+        updateScannerUiState(context, false, 'QR Library Offline — Use Manual Input');
+        showToast('Camera QR library did not load. Please enter the QR code manually.', 'info');
+        return;
+      }
+
+      container.innerHTML = '';
+      activeScannerContext = context;
+      updateScannerUiState(context, true, 'Starting Camera...');
+
+      try {
+        activeHtml5Qr = new Html5Qrcode(elementId);
+        await activeHtml5Qr.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 210, height: 210 } },
+          async (decodedText) => {
+            const cleanCode = String(decodedText || '').trim().toUpperCase();
+            if (!cleanCode) return;
+
+            await stopActiveQrScanner();
+            showToast(`Scanned QR Code: ${cleanCode}`, 'success');
+
+            if (context === 'member') {
+              document.getElementById('modal-member-qr').value = cleanCode;
+              verifyMemberStep1();
+            } else if (context === 'book') {
+              document.getElementById('modal-book-qr').value = cleanCode;
+              completeBorrow(cleanCode);
+            } else if (context === 'return') {
+              document.getElementById('return-lookup-input').value = cleanCode;
+              lookupReturnOrStatus();
+            }
+          },
+          () => {
+            // Ignore per-frame decode misses while scanning
+          }
+        );
+        updateScannerUiState(context, true, 'Camera Active — Show QR Code');
+      } catch (err) {
+        activeHtml5Qr = null;
+        activeScannerContext = null;
+        updateScannerUiState(context, false, 'Camera Permission Denied / Unavailable');
+        container.innerHTML = '<div class="p-4 text-center text-xs text-amber-200">Camera access blocked or unavailable. Allow camera permission in browser or type the QR code below.</div>';
+      }
+    }
+
+    function pushStateToAdmin(broadcast = true) {
+      try {
+        const existingRaw = localStorage.getItem(SHARED_SYNC_KEY);
+        const existing = existingRaw ? JSON.parse(existingRaw) : {};
+        const payload = {
+          updatedAt: Date.now(),
+          source: 'kiosk',
+          libraryRules: existing.libraryRules || {
+            maxBooksPerMember: MAX_BOOKS_PER_MEMBER,
+            gracePeriodDays: GRACE_PERIOD_DAYS,
+            penaltyPerDay: PENALTY_PER_DAY,
+            blockOnOverdue: true,
+          },
+          members: existing.members || members.map((m) => ({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            contact: 'N/A',
+            address: 'Lipa City, Batangas',
+            registeredAt: '2026-11-01',
+          })),
+          books,
+          transactions: existing.transactions || [],
+        };
+        localStorage.setItem(SHARED_SYNC_KEY, JSON.stringify(payload));
+        if (broadcast && sharedBus) {
+          sharedBus.postMessage({ type: 'SMARTLIB_SYNC', timestamp: Date.now() });
+        }
+      } catch (err) {
+        // Ignore restricted storage errors
+      }
+    }
+
+    function syncBooksFromAdminState(highlightReturnedBook = false) {
+      try {
+        const raw = localStorage.getItem(SHARED_SYNC_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.books)) return false;
+
+        const prevBooksByQr = new Map(books.map((b) => [b.qr, b]));
+        books = parsed.books.map((b) => {
+          const prev = prevBooksByQr.get(b.qr);
+          return {
+            ...b,
+            borrowerId: b.borrowerId !== undefined ? b.borrowerId : (prev ? prev.borrowerId : null),
+            borrowedAt: b.borrowedAt !== undefined ? b.borrowedAt : (prev ? prev.borrowedAt : null),
+            dueDate: b.dueDate !== undefined ? b.dueDate : (prev ? prev.dueDate : null),
+          };
+        });
+
+        if (Array.isArray(parsed.members) && parsed.members.length > 0) {
+          members = parsed.members.map((m) => ({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            tag: 'Registered Member',
+          }));
+        }
+
+        if (Array.isArray(parsed.transactions)) {
+          parsed.transactions.forEach((tx) => {
+            const targetBook = books.find((bk) => bk.qr === tx.bookId);
+            if (!targetBook) return;
+            if (!tx.returnedAt) {
+              targetBook.borrowerId = tx.memberId;
+              targetBook.dueDate = tx.dueDate;
+              targetBook.borrowedAt = tx.borrowedAt;
+              if (targetBook.status === 'Available') targetBook.status = 'Borrowed';
+            }
+          });
+        }
+
+        if (highlightReturnedBook) {
+          const newlyReturned = books.find((b) => {
+            const old = prevBooksByQr.get(b.qr);
+            return old && old.status !== 'Available' && b.status === 'Available';
+          });
+          if (newlyReturned) {
+            selectedBookQr = newlyReturned.qr;
+            selectShelfZone(newlyReturned.zone, newlyReturned.title);
+          }
+        }
+
+        renderWhereToLookList();
+        renderCatalogStrip();
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    if (sharedBus) {
+      sharedBus.onmessage = (ev) => {
+        if (ev && ev.data && ev.data.type === 'SMARTLIB_SYNC') {
+          syncBooksFromAdminState(true);
+        }
+      };
+    }
+
+    window.addEventListener('storage', (ev) => {
+      if (ev.key === SHARED_SYNC_KEY) {
+        syncBooksFromAdminState(true);
+      }
+    });
+
+    function selectShelfZone(zoneId, bookTitle = null) {
+      activeZoneId = zoneId;
+      applyShelfHighlightStyles();
+      renderWhereToLookList();
+
+      const zoneObj = SHELF_ZONES.find((z) => z.id === zoneId);
+      const pill = document.getElementById('active-zone-pill');
+      const pillText = document.getElementById('active-zone-pill-text');
+      const resetBtn = document.getElementById('reset-highlight-btn');
+
+      if (zoneObj) {
+        pill.classList.remove('hidden');
+        pill.classList.add('inline-flex');
+        pillText.textContent = bookTitle
+          ? `${zoneObj.title} lit up for "${bookTitle}"`
+          : `${zoneObj.title} Selected`;
+        resetBtn.classList.remove('hidden');
+      }
+    }
+
+    function clearZoneHighlight() {
+      activeZoneId = null;
+      selectedBookQr = null;
+      applyShelfHighlightStyles();
+      renderWhereToLookList();
+      renderCatalogStrip();
+      document.getElementById('active-zone-pill').classList.add('hidden');
+      document.getElementById('active-zone-pill').classList.remove('inline-flex');
+      document.getElementById('reset-highlight-btn').classList.add('hidden');
+    }
+
+    function applyShelfHighlightStyles() {
+      document.querySelectorAll('.shelf-unit').forEach((rect) => {
+        const z = rect.getAttribute('data-zone');
+        const isLit = z === activeZoneId;
+        rect.setAttribute('fill', isLit ? '#D9A441' : '#DCE2E8');
+        rect.setAttribute('stroke', isLit ? '#6E1E24' : '#94A3B8');
+        rect.setAttribute('stroke-width', isLit ? '2.6' : '1.6');
+      });
+
+      document.querySelectorAll('.zone-pill-bg').forEach((bg) => {
+        const z = bg.getAttribute('data-zone');
+        bg.setAttribute('fill', z === activeZoneId ? '#6E1E24' : '#241916');
+        bg.setAttribute('opacity', z === activeZoneId ? '1' : '0.88');
+      });
+
+      SHELF_ZONES.forEach((z) => {
+        const grp = document.getElementById(`zone-group-${z.id}`);
+        if (grp) {
+          grp.classList.toggle('shelf-lit-glow', z.id === activeZoneId);
+        }
+      });
+    }
+
+    function renderWhereToLookList() {
+      const container = document.getElementById('where-to-look-list');
+      if (!container) return;
+
+      container.innerHTML = SHELF_ZONES.map((z) => {
+        const isLit = z.id === activeZoneId;
+        const count = books.filter((b) => b.zone === z.id).length;
+        return `
+          <button
+            type="button"
+            onclick="selectShelfZone('${z.id}')"
+            class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+              isLit
+                ? 'bg-[#F5E7C6] border-burgundy shadow-xs'
+                : 'bg-parchment-light hover:bg-ochre-soft/45 border-parchment-border'
+            }"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${isLit ? 'bg-burgundy' : 'bg-shelf-stroke'}"></span>
+                <span class="font-bold text-sm text-espresso">${z.title}</span>
+              </div>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${
+                isLit ? 'bg-burgundy text-white' : 'bg-parchment text-espresso-muted'
+              }">${count} titles</span>
+            </div>
+            <p class="text-xs sm:text-[13px] text-espresso-muted mt-1 leading-snug pl-4.5">
+              ${z.topics}
+            </p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function setStatusFilter(filter) {
+      statusFilter = filter;
+      renderCatalogStrip();
+    }
+
+    function handleSearchInput() {
+      const input = document.getElementById('book-search-input');
+      const clearBtn = document.getElementById('clear-search-btn');
+      const q = input.value.trim();
+      clearBtn.classList.toggle('hidden', q.length === 0);
+
+      const matches = getFilteredBooks();
+      if (q.length > 0 && matches.length > 0) {
+        selectedBookQr = matches[0].qr;
+        selectShelfZone(matches[0].zone, matches[0].title);
+      }
+      renderCatalogStrip();
+    }
+
+    function clearBookSearch() {
+      document.getElementById('book-search-input').value = '';
+      document.getElementById('clear-search-btn').classList.add('hidden');
+      statusFilter = 'ALL';
+      clearZoneHighlight();
+    }
+
+    function getFilteredBooks() {
+      const q = document.getElementById('book-search-input').value.trim().toLowerCase();
+      return books.filter((b) => {
+        const matchStatus = statusFilter === 'ALL' || b.status === statusFilter;
+        const zoneObj = SHELF_ZONES.find((z) => z.id === b.zone);
+        const zoneTitle = zoneObj ? zoneObj.title.toLowerCase() : '';
+        const matchQuery =
+          !q ||
+          b.title.toLowerCase().includes(q) ||
+          b.author.toLowerCase().includes(q) ||
+          b.qr.toLowerCase().includes(q) ||
+          zoneTitle.includes(q);
+        return matchStatus && matchQuery;
+      });
+    }
+
+    function renderCatalogStrip() {
+      document.querySelectorAll('.status-filter-btn').forEach((btn) => {
+        const isCurrent = btn.getAttribute('data-status-filter') === statusFilter;
+        btn.className = isCurrent
+          ? 'status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border bg-burgundy text-white border-burgundy cursor-pointer'
+          : 'status-filter-btn min-h-[44px] px-3.5 rounded-xl text-xs font-bold border bg-parchment-light text-espresso border-parchment-border hover:bg-ochre-soft cursor-pointer';
+      });
+
+      const matches = getFilteredBooks();
+      const label = document.getElementById('catalog-count-label');
+      const strip = document.getElementById('catalog-strip');
+      label.textContent = `${matches.length} ${matches.length === 1 ? 'book' : 'books'} shown`;
+
+      if (matches.length === 0) {
+        strip.innerHTML = `<div class="col-span-full p-3 rounded-xl bg-parchment-light border border-parchment-border text-xs text-espresso-muted">No matching books found. Try another title or reset filters.</div>`;
+        return;
+      }
+
+      strip.innerHTML = matches.map((b) => {
+        const zoneObj = SHELF_ZONES.find((z) => z.id === b.zone);
+        const isSelected = b.qr === selectedBookQr;
+        return `
+          <button
+            type="button"
+            onclick="highlightBookOnMap('${b.qr}')"
+            class="text-left p-3 rounded-xl border transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
+              isSelected
+                ? 'bg-[#F5E7C6] border-burgundy ring-1 ring-burgundy'
+                : 'bg-parchment-light hover:bg-ochre-soft/50 border-parchment-border'
+            }"
+          >
+            <div class="flex items-center justify-between gap-1.5 w-full">
+              <span class="font-mono text-[11px] font-bold text-burgundy">${b.qr}</span>
+              ${statusPillHtml(b.status)}
+            </div>
+            <div class="text-xs font-bold text-espresso line-clamp-1">${escapeHtml(b.title)}</div>
+            <div class="text-[11px] text-espresso-muted flex items-center justify-between w-full">
+              <span>${escapeHtml(b.author)}</span>
+              <span class="font-bold text-burgundy">${zoneObj ? zoneObj.title : b.zone}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function highlightBookOnMap(bookQr) {
+      const book = books.find((b) => b.qr === bookQr);
+      if (!book) return;
+      selectedBookQr = book.qr;
+      selectShelfZone(book.zone, book.title);
+      renderCatalogStrip();
+    }
+
+    function openBorrowModal() {
+      borrowState = {
+        step: 1,
+        member: null,
+        dueDate: getDefaultDate(14),
+      };
+      document.getElementById('modal-member-qr').value = '';
+      document.getElementById('bstep1-msg').classList.add('hidden');
+      renderDemoMemberList();
+      goBorrowStep(1);
+      document.getElementById('borrow-modal').classList.remove('hidden');
+      startQrScanner('member-qr-reader', 'member');
+    }
+
+    function closeBorrowModal() {
+      stopActiveQrScanner();
+      document.getElementById('borrow-modal').classList.add('hidden');
+    }
+
+    function goBorrowStep(step) {
+      stopActiveQrScanner();
+      borrowState.step = step;
+      [1, 2, 3].forEach((s) => {
+        const ind = document.getElementById(`bstep-ind-${s}`);
+        if (step === s) {
+          ind.className = 'px-3 py-1.5 rounded-lg bg-burgundy text-white';
+        } else if (step > s || step === 'receipt') {
+          ind.className = 'px-3 py-1.5 rounded-lg bg-ochre/30 text-espresso';
+        } else {
+          ind.className = 'px-3 py-1.5 rounded-lg bg-parchment-light text-espresso-muted';
+        }
+      });
+
+      ['1', '2', '3', 'receipt'].forEach((key) => {
+        document.getElementById(`bstep-panel-${key}`).classList.add('hidden');
+      });
+      document.getElementById(`bstep-panel-${step}`).classList.remove('hidden');
+
+      if (step === 1) {
+        startQrScanner('member-qr-reader', 'member');
+      } else if (step === 2 && borrowState.member) {
+        document.getElementById('bstep2-member-name').textContent = `${borrowState.member.name} (${borrowState.member.id})`;
+        const dateInput = document.getElementById('modal-borrow-date');
+        dateInput.min = REFERENCE_TODAY;
+        dateInput.value = borrowState.dueDate;
+        document.getElementById('bstep2-err').classList.add('hidden');
+      } else if (step === 3 && borrowState.member) {
+        document.getElementById('bstep3-member').textContent = `${borrowState.member.name} (${borrowState.member.id})`;
+        document.getElementById('bstep3-due').textContent = borrowState.dueDate;
+        document.getElementById('bstep3-err').classList.add('hidden');
+        renderModalAvailableBooks();
+        startQrScanner('book-qr-reader', 'book');
+      }
+    }
+
+    function evaluateMember(memberId) {
+      const m = members.find((x) => x.id.toUpperCase() === memberId.trim().toUpperCase());
+      if (!m) return { ok: false, reason: `Member QR "${memberId}" not found.` };
+      const activeBooks = books.filter((b) => b.borrowerId === m.id && b.status !== 'Available');
+      const hasOverdue = activeBooks.some((b) => b.status === 'Overdue' || computeOverdue(b.dueDate).isOverdue);
+      if (hasOverdue) {
+        return { ok: false, member: m, activeBooks, reason: `Borrowing blocked: ${m.name} has an overdue book. Return it first.` };
+      }
+      if (activeBooks.length >= MAX_BOOKS_PER_MEMBER) {
+        return { ok: false, member: m, activeBooks, reason: `Borrowing limit reached (${activeBooks.length}/${MAX_BOOKS_PER_MEMBER} books).` };
+      }
+      return { ok: true, member: m, activeBooks, reason: `Verified (${activeBooks.length}/${MAX_BOOKS_PER_MEMBER} active books).` };
+    }
+
+    function renderDemoMemberList() {
+      const container = document.getElementById('demo-member-list');
+      container.innerHTML = members.map((m) => {
+        const res = evaluateMember(m.id);
+        return `
+          <button
+            type="button"
+            onclick="quickSelectMember('${m.id}')"
+            class="text-left p-2.5 rounded-xl bg-parchment-light hover:bg-ochre-soft/60 border border-parchment-border flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <div>
+              <div class="font-mono text-xs font-bold text-burgundy">${m.id}</div>
+              <div class="text-xs font-bold text-espresso">${escapeHtml(m.name)}</div>
+              <div class="text-[11px] text-espresso-muted">${escapeHtml(m.tag)}</div>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${res.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+              ${res.ok ? 'OK' : 'Blocked'}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function quickSelectMember(id) {
+      document.getElementById('modal-member-qr').value = id;
+      verifyMemberStep1();
+    }
+
+    function verifyMemberStep1() {
+      const val = document.getElementById('modal-member-qr').value.trim();
+      const box = document.getElementById('bstep1-msg');
+      box.classList.remove('hidden');
+
+      const check = evaluateMember(val);
+      if (!check.ok) {
+        box.className = 'p-3.5 rounded-xl border bg-rose-50 border-rose-200 text-rose-900 text-xs sm:text-sm font-medium';
+        box.textContent = check.reason;
+        return;
+      }
+
+      borrowState.member = check.member;
+      box.className = 'p-3.5 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-950 text-xs sm:text-sm flex items-center justify-between gap-3';
+      box.innerHTML = `
+        <span><strong>${escapeHtml(check.member.name)}</strong> — ${escapeHtml(check.reason)}</span>
+        <button type="button" onclick="goBorrowStep(2)" class="px-4 py-2 rounded-xl bg-burgundy text-white font-bold text-xs shrink-0 cursor-pointer">Continue →</button>
+      `;
+    }
+
+    function presetReturnDays(days) {
+      document.getElementById('modal-borrow-date').value = getDefaultDate(days);
+    }
+
+    function submitBorrowDetailsStep2() {
+      const dueDate = document.getElementById('modal-borrow-date').value;
+      const err = document.getElementById('bstep2-err');
+
+      if (!dueDate || dueDate < REFERENCE_TODAY) {
+        err.textContent = `Please choose a return date on or after ${REFERENCE_TODAY}.`;
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      borrowState.dueDate = dueDate;
+      goBorrowStep(3);
+    }
+
+    function renderModalAvailableBooks() {
+      const avail = books.filter((b) => b.status === 'Available');
+      document.getElementById('modal-available-books').innerHTML = avail.map((b) => {
+        const z = SHELF_ZONES.find((s) => s.id === b.zone);
+        return `
+          <button
+            type="button"
+            onclick="completeBorrow('${b.qr}')"
+            class="text-left p-2.5 rounded-xl bg-parchment-light hover:bg-ochre-soft/60 border border-parchment-border cursor-pointer"
+          >
+            <div class="font-mono text-[11px] font-bold text-burgundy">${b.qr} • ${z ? z.title : b.zone}</div>
+            <div class="text-xs font-bold text-espresso line-clamp-1">${escapeHtml(b.title)}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function finalizeBorrowByInput() {
+      const qr = document.getElementById('modal-book-qr').value.trim().toUpperCase();
+      completeBorrow(qr);
+    }
+
+    function completeBorrow(bookQr) {
+      const err = document.getElementById('bstep3-err');
+      const book = books.find((b) => b.qr.toUpperCase() === bookQr.toUpperCase());
+      if (!book) {
+        err.textContent = `Book QR "${bookQr}" not found.`;
+        err.classList.remove('hidden');
+        return;
+      }
+      if (book.status !== 'Available') {
+        err.textContent = `"${book.title}" is currently ${book.status}.`;
+        err.classList.remove('hidden');
+        return;
+      }
+
+      const nowStr = `${REFERENCE_TODAY} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      book.status = 'Borrowed';
+      book.borrowerId = borrowState.member.id;
+      book.borrowedAt = nowStr;
+      book.dueDate = borrowState.dueDate;
+
+      const z = SHELF_ZONES.find((s) => s.id === book.zone);
+      document.getElementById('borrow-receipt-body').innerHTML = `
+        <div><strong>Member:</strong> ${escapeHtml(borrowState.member.name)} (${borrowState.member.id})</div>
+        <div><strong>Book:</strong> ${escapeHtml(book.title)} (${book.qr})</div>
+        <div><strong>Shelf Location:</strong> ${z ? z.title : book.zone}</div>
+        <div><strong>Borrowed Timestamp:</strong> ${nowStr}</div>
+        <div><strong>Estimated Return Date:</strong> ${borrowState.dueDate}</div>
+        ${borrowState.member.email ? `<div><strong>Registered Email:</strong> ${escapeHtml(borrowState.member.email)}</div>` : ''}
+      `;
+
+      renderCatalogStrip();
+      renderWhereToLookList();
+      pushStateToAdmin(true);
+      goBorrowStep('receipt');
+      showToast(`Borrowed "${book.title}" (${book.qr}) successfully.`, 'success');
+    }
+
+    function openReturnModal() {
+      document.getElementById('return-lookup-input').value = '';
+      document.getElementById('return-lookup-result').innerHTML = 'Scan a Book QR or Member QR using the camera or enter a code above to inspect status.';
+      renderReturnDemoChips();
+      document.getElementById('return-modal').classList.remove('hidden');
+      startQrScanner('return-qr-reader', 'return');
+    }
+
+    function closeReturnModal() {
+      stopActiveQrScanner();
+      document.getElementById('return-modal').classList.add('hidden');
+    }
+
+    function renderReturnDemoChips() {
+      const activeLoans = books.filter((b) => b.status !== 'Available');
+      const chips = [
+        ...activeLoans.map((b) => ({ code: b.qr, label: `${b.qr} (${b.status})` })),
+        { code: 'MEM-2088', label: 'MEM-2088 (Member Status)' },
+        { code: 'MEM-1042', label: 'MEM-1042 (Member Status)' },
+      ];
+      document.getElementById('return-demo-chips').innerHTML = chips.map((c) => `
+        <button
+          type="button"
+          onclick="quickLookupQr('${c.code}')"
+          class="px-3 py-1.5 rounded-lg bg-parchment-light hover:bg-ochre-soft border border-parchment-border text-xs font-semibold text-espresso cursor-pointer"
+        >
+          ${c.label}
+        </button>
+      `).join('');
+    }
+
+    function quickLookupQr(code) {
+      document.getElementById('return-lookup-input').value = code;
+      lookupReturnOrStatus();
+    }
+
+    function lookupReturnOrStatus() {
+      const code = document.getElementById('return-lookup-input').value.trim().toUpperCase();
+      const box = document.getElementById('return-lookup-result');
+      if (!code) return;
+
+      if (code.startsWith('MEM-')) {
+        const res = evaluateMember(code);
+        if (!res.member) {
+          box.innerHTML = `<div class="text-rose-800 font-semibold">${escapeHtml(res.reason)}</div>`;
+          return;
+        }
+        const listHtml = res.activeBooks.length > 0
+          ? res.activeBooks.map((b) => {
+              const ov = computeOverdue(b.dueDate);
+              return `
+                <div class="p-2.5 rounded-xl bg-white border border-parchment-border flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div class="font-bold text-espresso">${escapeHtml(b.title)} (${b.qr})</div>
+                    <div class="text-espresso-muted">Due: ${b.dueDate} ${ov.isOverdue ? `• <span class="text-rose-700 font-bold">Overdue ${ov.overdueDays}d (₱${ov.penalty.toFixed(2)})</span>` : ''}</div>
+                  </div>
+                  <button type="button" onclick="returnBookByQr('${b.qr}')" class="px-3 py-1.5 rounded-lg bg-ochre text-espresso font-bold cursor-pointer">Return</button>
+                </div>
+              `;
+            }).join('')
+          : '<div class="text-xs text-espresso-muted">No books currently borrowed.</div>';
+
+        box.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-espresso text-base">${escapeHtml(res.member.name)} (${res.member.id})</span>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${res.ok ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                ${res.ok ? 'Eligible' : 'Blocked'}
+              </span>
+            </div>
+            <div class="text-xs text-espresso-muted">${escapeHtml(res.reason)}</div>
+            <div class="space-y-2 pt-1">${listHtml}</div>
+          </div>
+        `;
+        return;
+      }
+
+      const book = books.find((b) => b.qr.toUpperCase() === code);
+      if (!book) {
+        box.innerHTML = `<div class="text-rose-800 font-semibold">QR code "${escapeHtml(code)}" was not found.</div>`;
+        return;
+      }
+
+      const z = SHELF_ZONES.find((s) => s.id === book.zone);
+      if (book.status === 'Available') {
+        box.innerHTML = `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-espresso">${escapeHtml(book.title)} (${book.qr})</span>
+              ${statusPillHtml(book.status)}
+            </div>
+            <div class="text-xs text-espresso-muted">Currently on shelf at <strong>${z ? z.title : book.zone}</strong>.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const ov = computeOverdue(book.dueDate);
+      box.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-espresso text-base">${escapeHtml(book.title)} (${book.qr})</span>
+            ${statusPillHtml(book.status)}
+          </div>
+          <div class="text-xs space-y-1 bg-white p-3 rounded-xl border border-parchment-border">
+            <div><strong>Return Shelf:</strong> ${z ? z.title : book.zone}</div>
+            <div><strong>Borrower:</strong> ${book.borrowerId}</div>
+            <div><strong>Due Date:</strong> ${book.dueDate}</div>
+            <div><strong>Overdue Days:</strong> ${ov.overdueDays} day(s) • <strong>Computed Penalty:</strong> ₱${ov.penalty.toFixed(2)}</div>
+          </div>
+          <button
+            type="button"
+            onclick="returnBookByQr('${book.qr}')"
+            class="w-full min-h-[46px] rounded-xl bg-ochre hover:bg-ochre-hover text-espresso font-bold text-sm cursor-pointer"
+          >
+            Confirm Book Return (${z ? z.title : book.zone})
+          </button>
+        </div>
+      `;
+    }
+
+    function returnBookByQr(bookQr) {
+      const book = books.find((b) => b.qr === bookQr);
+      if (!book) return;
+      const z = SHELF_ZONES.find((s) => s.id === book.zone);
+      book.status = 'Available';
+      book.borrowerId = null;
+      book.borrowedAt = null;
+      book.dueDate = null;
+
+      renderCatalogStrip();
+      renderWhereToLookList();
+      renderReturnDemoChips();
+      selectShelfZone(book.zone, book.title);
+      pushStateToAdmin(true);
+
+      document.getElementById('return-lookup-result').innerHTML = `
+        <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs sm:text-sm">
+          <strong>Returned:</strong> "${escapeHtml(book.title)}" (${book.qr}) is now <strong>Available</strong>. Please place it back on <strong>${z ? z.title : book.zone}</strong> (lit up on the floor plan).
+        </div>
+      `;
+      showToast(`Returned "${book.title}" — ${z ? z.title : book.zone} highlighted on map.`, 'success');
+    }
+
+    function openRulesModal() {
+      document.getElementById('rules-modal').classList.remove('hidden');
+    }
+    function closeRulesModal() {
+      document.getElementById('rules-modal').classList.add('hidden');
+    }
+
+    function computeOverdue(dueDateStr) {
+      if (!dueDateStr) return { isOverdue: false, overdueDays: 0, penalty: 0 };
+      const start = new Date(dueDateStr + 'T00:00:00');
+      const end = new Date(REFERENCE_TODAY + 'T00:00:00');
+      const diff = Math.floor((end - start) / (1000 * 60 * 60 * 24));
+      if (diff <= 0) return { isOverdue: false, overdueDays: 0, penalty: 0 };
+      const chargeable = Math.max(0, diff - GRACE_PERIOD_DAYS);
+      return { isOverdue: true, overdueDays: diff, penalty: chargeable * PENALTY_PER_DAY };
+    }
+
+    function getDefaultDate(daysAhead) {
+      const d = new Date(REFERENCE_TODAY + 'T00:00:00');
+      d.setDate(d.getDate() + daysAhead);
+      return d.toISOString().split('T')[0];
+    }
+
+    function statusPillHtml(status) {
+      if (status === 'Available') {
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Available</span>';
+      }
+      if (status === 'Borrowed') {
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Borrowed</span>';
+      }
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">Overdue</span>';
+    }
+
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toast-wrapper');
+      const box = document.getElementById('toast-box');
+      const text = document.getElementById('toast-text');
+      const cls = type === 'success'
+        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+        : 'bg-parchment-light border-ochre text-espresso';
+      box.className = `flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-sm font-medium shadow-sm ${cls}`;
+      text.textContent = msg;
+      wrap.classList.remove('hidden');
+    }
+
+    function hideToast() {
+      document.getElementById('toast-wrapper').classList.add('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function updateHeaderClock() {
+      const now = new Date();
+      const el = document.getElementById('header-clock');
+      if (el) {
+        el.textContent = now.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) +
+          ' • ' +
+          now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHeaderClock();
+      setInterval(updateHeaderClock, 30000);
+      if (!syncBooksFromAdminState(false)) {
+        pushStateToAdmin(false);
+      }
+      renderWhereToLookList();
+      renderCatalogStrip();
+    });
+  </script>
+</body>
+</html>
